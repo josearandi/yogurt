@@ -1,6 +1,6 @@
 # Plan: Dialpad Meetings in Chrome (record, transcribe, name speakers)
 
-Status: proposed · Target: `josearandi/yogurt` (fork of `FrigadeHQ/yogurt`, cloned at `/home/ubuntu/workspace/josearandi/yogurt`)
+Status: proposed · Target: `josearandi/yogurt` (fork of `FrigadeHQ/yogurt`, cloned at `/home/ubuntu/workspace/josearandi/yogurt`) — **fork only, personal use; nothing goes upstream**
 Scope: Dialpad Meetings (web app, `meetings.dialpad.com`) in a Chromium browser — Chrome first, Edge/Brave/Arc free.
 
 ---
@@ -186,7 +186,8 @@ Nothing else: `nameFor`, the 0.5-second majority rule (`attribute.ts`), the call
 - `docs/README.md:13` — "Speaker names come from the call window of Zoom, Teams or Meet" → add Dialpad.
 - `README.md:17,43,208,216` (and the 12 translations, or English-only with a follow-up issue) — Dialpad in the app list and the FAQ.
 - No i18n string lists app names, so `shared/locales/*` stay untouched.
-- `CONTRIBUTING.md` requires: **open an issue in `FrigadeHQ/yogurt` before the PR** ("Features and support for other apps: open an issue first"), screenshots before/after, a "Manual testing" section naming machine and OS, and one thing per PR. Plan for that from the start; do the work on `feat/dialpad-meetings` in the fork and keep `main` clean.
+- `CONTRIBUTING.md`'s PR requirements do not apply: **this stays in the fork, personal use only**, no upstream issue or PR. Keep one feature branch per step (`feat/dialpad-detection`, `feat/dialpad-reader`, …) off `main` on `josearandi/yogurt`, and add `FrigadeHQ/yogurt` as an `upstream` remote so future Yogurt releases can still be merged in (`git fetch upstream && git rebase upstream/main`). Expect the fork to diverge; prefer small commits on top of upstream-shaped files so rebases stay mechanical.
+- Keep the log excerpts and screenshots anyway (§5): they are how a break gets diagnosed months later, when the DOM has moved on.
 
 ---
 
@@ -211,7 +212,7 @@ Gate: `pnpm -C app typecheck && pnpm -C app test` green, plus `cargo test` in `y
 
 ---
 
-## 5. Manual verification (the part CONTRIBUTING actually reads)
+## 5. Manual verification (keep the log excerpts — they are the only proof the reader worked)
 
 On each platform claimed (`macOS`, `Windows`, `Linux` — start with whichever machine you can test a real call on):
 
@@ -221,7 +222,7 @@ On each platform claimed (`macOS`, `Windows`, `Linux` — start with whichever m
 4. **Muted participant.** A muted person's tile shows `d-icon--mic-off`; their lines must never be attributed to someone else.
 5. **Tab switch.** Switch to another tab for 30 s: recording must not stop, and no crash; lines during that window may be Them (documented behaviour, same as Meet).
 6. **Leave.** Click Leave: with "Stop recording when the call ends" on, recording stops by itself (`CALL gone … via=window`); with it off, the stop card appears.
-7. **Screenshots** before/after for the PR (the reader has no UI, so the evidence is the transcript with names + the log lines).
+7. **Screenshots** before/after, kept with the branch (the reader has no UI, so the evidence is the transcript with names + the log lines).
 8. **No regressions:** re-run steps 1–3 on a Meet call and a Zoom call (the title gates and `kindFor` are shared code paths).
 
 ---
@@ -252,11 +253,11 @@ Alternative if the accessibility route proves unusable: a small Chrome extension
 | 4 | 3.4 kind/tab wiring + session test | 2 h |
 | 5 | 3.5 polish (byMute) — decide from the spike | 2 h |
 | 6 | Manual testing on macOS/Windows/Linux + screenshots | ½–1 day |
-| 7 | Docs, issue, PR (one per change set) | 2 h |
+| 7 | Docs, commits on feature branches (fork only) | 1 h |
 
 Total ≈ 2.5–3 days with a real call to test against, which is the only schedule item that can't be compressed.
 
-Definition of done: a Dialpad call in Chrome offers a recording, records both sides, transcribes with the other side's lines named after whoever Dialpad shows talking (Them when it shows nobody), stops when the call ends, keeps Meet/Zoom/Teams behaviour unchanged, and the PR carries the log excerpts and screenshots CONTRIBUTING asks for.
+Definition of done: a Dialpad call in Chrome offers a recording, records both sides, transcribes with the other side's lines named after whoever Dialpad shows talking (Them when it shows nobody), stops when the call ends, keeps Meet/Zoom/Teams behaviour unchanged, and the log excerpts and screenshots from §5 are kept with the branch.
 
 ---
 
