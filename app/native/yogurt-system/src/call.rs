@@ -59,17 +59,18 @@ pub fn is_call_tree(tree: &Value) -> bool {
     walk(tree)
 }
 
-/// Whether a window may hold the call: a browser only when its front tab is a Meet call, Zoom only a meeting, Teams
-/// any window (its calendar and chat views look like the call's; is_call_tree tells them apart)
+/// Whether a window may hold the call: a browser only when its front tab is a Meet or Dialpad call, Zoom only a
+/// meeting, Teams any window (its calendar and chat views look like the call's; is_call_tree tells them apart)
 pub fn call_window(kind: Kind, title: &str) -> bool {
     match kind {
         Kind::Teams => true,
         Kind::Zoom => title.starts_with("Zoom Meeting") || title.starts_with("Zoom Webinar") || title == "Meeting",
-        Kind::Meet => has_word(title, "meet"),
+        Kind::Meet => has_word(title, "meet") || has_word(title, "dialpad"),
     }
 }
 
-/// "Meet - abc-defg-hij" has the word; "Meeting notes" does not
+/// "Meet - abc-defg-hij" has the word; "Meeting notes" does not. Dialpad's tab title is "Dialpad Meetings - Meeting
+/// with ..." -- neither "Dialpad" nor "Meetings" is the word "meet", so a browser call checks for "dialpad" too.
 pub fn has_word(title: &str, word: &str) -> bool {
     title.split(|c: char| !c.is_alphanumeric()).any(|w| w.eq_ignore_ascii_case(word))
 }
@@ -138,6 +139,9 @@ mod tests {
         assert!(call_window(Kind::Meet, "meet.google.com"));
         assert!(call_window(Kind::Meet, "Meet – abc-defg-hij and 1 more page - Work - Microsoft Edge"));
         assert!(!call_window(Kind::Meet, "Meeting notes - Google Chrome"));
+        // Dialpad Meetings: "Dialpad" is the word the title has; "Meetings" is not "meet"
+        assert!(call_window(Kind::Meet, "Dialpad Meetings - Meeting with Giorgi, Gabriel Gomes and 6 more - Google Chrome"));
+        assert!(!call_window(Kind::Meet, "MyDialpadClone docs - Google Chrome"));
         assert!(call_window(Kind::Zoom, "Zoom Meeting"));
         assert!(call_window(Kind::Zoom, "Meeting"));
         assert!(call_window(Kind::Zoom, "Zoom Webinar - 123"));

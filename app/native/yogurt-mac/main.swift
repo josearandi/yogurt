@@ -417,9 +417,11 @@ func hasCallControl(_ w: AXUIElement, budget: Int = 1500) -> Bool {
   return false
 }
 
-func isMeetTitle(_ t: String) -> Bool { t.range(of: #"\bMeet\b"#, options: .regularExpression) != nil }
+/// A browser window showing a call: Meet's tab says "Meet", Dialpad's says "Dialpad Meetings" ("Meetings" is not the
+/// word "Meet", so Dialpad is checked for by name). Windows and Linux check the same two words (yogurt-system call.rs).
+func isWebCallTitle(_ t: String) -> Bool { t.range(of: #"\b(Meet|Dialpad)\b"#, options: .regularExpression) != nil }
 
-/// The call windows, and the tab title when the one window was chosen by it because its accessibility title does not say Meet (Ardia's is "Ardia").
+/// The call windows, and the tab title when the one window was chosen by it because its accessibility title does not say Meet or Dialpad (Ardia's is "Ardia").
 func callWindows(_ app: AXUIElement, _ id: String) -> (wins: [AXUIElement], tab: String?) {
   let all = (axAttr(app, kAXWindowsAttribute) as? [AXUIElement]) ?? []
   if id == "us.zoom.xos" {
@@ -453,11 +455,11 @@ func callWindows(_ app: AXUIElement, _ id: String) -> (wins: [AXUIElement], tab:
     }, nil)
   }
   // a browser: only windows whose front tab is a Meet call
-  let meet = all.filter { w in isMeetTitle(axText(axAttr(w, kAXTitleAttribute)) ?? "") }
+  let meet = all.filter { w in isWebCallTitle(axText(axAttr(w, kAXTitleAttribute)) ?? "") }
   if !meet.isEmpty || !chromium.contains(id) { return (meet, nil) }
   // Ardia names its windows "Ardia": the Meet words are only in the tab title, which AppleScript reads, and the tab
   // belongs to the focused window (#123)
-  guard let title = browserTitle(id), isMeetTitle(title),
+  guard let title = browserTitle(id), isWebCallTitle(title),
         let w = axAttr(app, kAXFocusedWindowAttribute), CFGetTypeID(w) == AXUIElementGetTypeID() else { return ([], nil) }
   return ([w as! AXUIElement], title)
 }
@@ -573,10 +575,10 @@ func watchCalls(every: Int, ids: [String], pids: [pid_t] = []) {
         let focused = axAttr(app, kAXFocusedWindowAttribute)
         let out = wins.prefix(4).map { w -> [String: Any] in
           var o: [String: Any] = ["tree": axCopy(w, depth: 0, maxDepth: zoom ? 14 : 40, budget: &budget, zoom: zoom)]
-          // The parser skips a window whose title does not say Meet. Ardia's accessibility title is the app name, so the tab title is what gets written.
+          // The parser skips a window whose title does not say Meet or Dialpad. Ardia's accessibility title is the app name, so the tab title is what gets written.
           let axTitle = axText(axAttr(w, kAXTitleAttribute)) ?? ""
           var title = axTitle
-          if !isMeetTitle(axTitle), let tab, let focused, CFEqual(w, focused) { title = tab }
+          if !isWebCallTitle(axTitle), let tab, let focused, CFEqual(w, focused) { title = tab }
           if !title.isEmpty { o["title"] = title }
           if let x = axText(axAttr(w, kAXIdentifierAttribute)) { o["id"] = x }
           return o
