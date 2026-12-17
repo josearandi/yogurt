@@ -619,15 +619,15 @@ describe('Dialpad Meetings (a tab, meetings.dialpad.com)', () => {
   // Shaped like the captured 9-person call: a div.dynamic-layout-card per tile holding the name in a
   // span.editable-card-display-name, button.mute-mic-btn (+ btn--muted) and, only while that person talks, the
   // tile's dynamic-layout-card--active-speaker class and a card-controls__mic-activity-button.
-  const dialogTile = (name: string, o: { talking?: boolean; muted?: boolean; innerMark?: boolean; tileClass?: boolean } = {}): AxNode => {
-    const { talking = false, muted = true, innerMark = true, tileClass = true } = o
-    return node('generic', { c: ['dynamic-layout-card', ...(talking && tileClass ? ['dynamic-layout-card--active-speaker'] : [])] },
+  const dialogTile = (name: string, o: { talking?: boolean; muted?: boolean; innerMark?: boolean; tileClass?: boolean; small?: boolean; badge?: string } = {}): AxNode => {
+    const { talking = false, muted = true, innerMark = true, tileClass = true, small = false, badge = 'Host' } = o
+    return node('generic', { c: ['dynamic-layout-card', ...(talking && tileClass ? ['dynamic-layout-card--active-speaker'] : []), ...(small ? ['dynamic-layout-card--small'] : [])] },
       node('generic', { c: ['bigcard-avatar'] }, node('static', { c: ['d-avatar__initials'], t: name.slice(0, 2) })),
       node('generic', { c: ['card-controls'] },
         ...(talking && innerMark ? [node('generic', { c: ['card-controls__mic-activity-button'] }, node('generic', { c: ['active-speaker-icon'] }))] : []),
         node('push button', { c: ['mute-mic-btn', ...(muted ? ['btn--muted'] : [])] }, node('image', { c: [muted ? 'd-icon--mic-off' : 'd-icon--mic'] }))),
       node('generic', { c: ['dynamic-layout-card-info'] },
-        node('static', { c: ['d-badge'], t: 'Host' }),
+        node('static', { c: ['d-badge'], t: badge }),
         node('static', { c: ['editable-card-display-name', 'editable-card-display-name--readonly'], t: name }),
         node('static', { c: ['dynamic-layout-card-info__secondary-title'], t: 'Blacc Spot Media, Inc.' })),
     )
@@ -686,6 +686,25 @@ describe('Dialpad Meetings (a tab, meetings.dialpad.com)', () => {
     const r = readCall('dialpad', [dialogWindow([dialogTile('Tahira Brown', { talking: true, muted: false }), dialogTile('Diego Lopez')])])
     expect(nameFor({ startMs: 0, endMs: 2400 }, [{ ms: 0, ...r }])).toBe('Tahira Brown')
     expect(nameFor({ startMs: 0, endMs: 2400 }, [{ ms: 0, speaking: [], participants: r.participants, me: null }])).toBeNull()
+  })
+
+  it('reads the screen-share layout too: the small sidebar cards keep every mark, and the Presenter badge is not a name', () => {
+    // Captured on a real screen share: the grid becomes main#bigscreen plus a strip of dynamic-layout-card--small
+    // tiles (the same card, its name and controls inside), the presenter's tile gets a "Presenter" badge and the
+    // bigscreen__presenter-name overlay reads "israel Bonetti's presentation".
+    const overlay = node('main', { c: ['bigscreen'], i: 'bigscreen' },
+      node('static', { c: ['bigscreen__presenter-name'], t: "israel Bonetti's presentation" }))
+    const strip = [
+      dialogTile('Jose Arandi', { small: true, badge: '' }), dialogTile('Lantre Barr', { small: true, muted: false, badge: '' }),
+      dialogTile('Gabriel Gomes', { small: true, badge: '' }),
+      dialogTile('israel Bonetti', { small: true, talking: true, muted: false, badge: 'Presenter' }),
+      dialogTile('Giorgi', { small: true, badge: '' }),
+    ]
+    const r = readCall('dialpad', [dialogWindow([overlay, ...strip])], { myNames: ['Jose Arandi'] })
+    expect(r.participants).toEqual(['Jose Arandi', 'Lantre Barr', 'Gabriel Gomes', 'israel Bonetti', 'Giorgi'])
+    expect(r.speaking).toEqual(['israel Bonetti'])
+    expect(r.me).toBe('Jose Arandi')
+    expect(r.unmuted).toEqual(['Lantre Barr', 'israel Bonetti'])
   })
 
   it('summarize shows the tile mark, and never a name', () => {
