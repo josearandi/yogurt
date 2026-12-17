@@ -14,7 +14,7 @@
 
 ## Introduction
 
-Yogurt records your microphone and call audio, then transcribes and summarizes on your Mac, Windows or Linux computer. It names speakers from Zoom, Teams and Meet and answers questions across meetings with sources.
+Yogurt records your microphone and call audio, then transcribes and summarizes on your Mac, Windows or Linux computer. It names speakers from Zoom, Teams, Meet and Dialpad and answers questions across meetings with sources.
 
 ## Why
 
@@ -40,7 +40,7 @@ brew install --cask frigadehq/yogurt/yogurt
 - **Meeting summaries.** Yogurt writes up the conversation and any notes you add.
 - **Private by default.** Your audio, transcripts and AI processing stay on your computer.
 - **Free and open source.** You can use Yogurt without an account.
-- **Who said what.** Yogurt names speakers from Zoom, Teams and Meet on Mac, Windows and Linux.
+- **Who said what.** Yogurt names speakers from Zoom, Teams, Meet and Dialpad on Mac, Windows and Linux.
 - **Languages.** Pick any of 99 languages for meetings held in one, or Auto, which follows each side of the call in its own language and keeps up when someone switches languages mid-meeting.
 - **Recording reminders.** Yogurt offers to record when a supported call starts.
 - **Answers with sources.** Yogurt answers questions across meetings and links to the source.
@@ -205,7 +205,7 @@ Meeting data stays local unless you share a note; Yogurt goes online for model d
 
 <br>
 
-> You can record calls in any app because Yogurt captures your microphone and system audio. Call detection covers Zoom, Teams and Meet. On Mac, Yogurt can also read their speaker names with Accessibility permission, when the call app shows who is speaking.
+> You can record calls in any app because Yogurt captures your microphone and system audio. Call detection covers Zoom, Teams, Meet and Dialpad. On Mac, Yogurt can also read their speaker names with Accessibility permission, when the call app shows who is speaking.
 
 </details>
 
@@ -213,7 +213,7 @@ Meeting data stays local unless you share a note; Yogurt goes online for model d
 
 <br>
 
-> Yes, for in-person meetings. When you record a room on one microphone, Yogurt tells people apart by their voices after the meeting (speaker diarization) and labels them Speaker 1, Speaker 2 and so on. On calls, your side and the other side are already recorded separately, and names come from Zoom, Teams and Meet; when the call app doesn’t say who is talking, the line shows as Them. It all runs on your computer with a small model, about 100 MB, and voices aren’t kept after the meeting. Turn **Tell speakers apart** on or off in **Settings**.
+> Yes, for in-person meetings. When you record a room on one microphone, Yogurt tells people apart by their voices after the meeting (speaker diarization) and labels them Speaker 1, Speaker 2 and so on. On calls, your side and the other side are already recorded separately, and names come from Zoom, Teams, Meet and Dialpad; when the call app doesn’t say who is talking, the line shows as Them. It all runs on your computer with a small model, about 100 MB, and voices aren’t kept after the meeting. Turn **Tell speakers apart** on or off in **Settings**.
 
 </details>
 

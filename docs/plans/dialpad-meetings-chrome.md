@@ -1,7 +1,9 @@
 # Plan: Dialpad Meetings in Chrome (record, transcribe, name speakers)
 
-Status: proposed · Target: `josearandi/yogurt` (fork of `FrigadeHQ/yogurt`, cloned at `/home/ubuntu/workspace/josearandi/yogurt`) — **fork only, personal use; nothing goes upstream**
+Status: **in progress** — 3.1 detection, 3.2 native gates, 3.3 reader and 3.4 wiring are implemented on `feat/dialpad-meetings` (macOS first; Linux/Windows gates done for consistency) · Target: `josearandi/yogurt` (fork of `FrigadeHQ/yogurt`, cloned at `/home/ubuntu/workspace/josearandi/yogurt`) — **fork only, personal use; nothing goes upstream**
 Scope: Dialpad Meetings (web app, `meetings.dialpad.com`) in a Chromium browser — Chrome first, Edge/Brave/Arc free.
+
+Landed on `feat/dialpad-meetings`: `detect.ts` `WEB_CALL` + tests · `call.rs` / `main.swift` browser-title gates + tests · `parse.ts` `readDialpad` + `DIALPAD_*` marks · `callNames/index.ts` kind, window and tab wiring · `readCall` dispatch and `summarize` marks · docs. Still open: the live AX-tree check (milestone 0, below — the user's macOS reading), the screen-share sidebar's own markup (ask), and the manual test on a real call.
 
 ---
 
@@ -56,6 +58,11 @@ I parsed both captured files (`…-dialpad-meeting-full-page-on-meeting.html`, `
 | window title | `Dialpad Meetings - Meeting with …` | `\bDialpad\b` is the reliable token |
 
 These are BEM-style names (`dynamic-layout-card`, `card-controls__…`), not hashed build names like the Meet talking class (`v5h6Xc`), so they are expected to be far more stable. They are also language-independent, which matters because Dialpad is used in Spanish here.
+
+**Two more shapes from the same macOS Chrome session (2026-12-17):**
+
+- **Screen share.** The presented content replaces the grid with a `main#bigscreen` (`.bigscreen__content`), and the presenter is named in a `span.bigscreen__presenter-name` ("israel Bonetti's presentation") — not a tile and not an `editable-card-display-name`, so it is never read as a person. The people then sit in a right-hand sidebar whose tile markup has **not** been captured: if its tiles are not `dynamic-layout-card` with an `editable-card-display-name`/`mute-mic-btn`, a share reads as zero tiles and lines stay Them (degraded, never wrong). One sidebar tile's `outerHTML` would close this; the reader's controls-row fallback already covers a renamed tile class.
+- **Join screen.** "Join Tahira's meeting room", a "Join meeting" button, no `dynamic-layout-card` at all → zero participants → the pre-join screen is no evidence either way, exactly like Meet's lobby. (Chrome may hold the mic for its preview, so the offer card can appear there; harmless and symmetric with Meet.)
 
 ---
 
@@ -177,7 +184,7 @@ Nothing else: `nameFor`, the 0.5-second majority rule (`attribute.ts`), the call
 
 ### 3.5 Optional polish (only if the spike shows gaps)
 
-- **byMute fallback.** Dialpad reports mute state for every tile reliably, so the Zoom rule ("exactly one other person unmuted → the other side's sound is theirs") can be reused when nobody is marked: the reader above already exports `unmuted`; the majority rule in `attribute.ts` names a line only when it is not `byMute`-suspicious, so this stays safe. Implement as `reading.byMute` only when nobody was marked and the tile count is ≥3 with a single unmuted other, mirroring `readZoom`.
+- **byMute fallback (implemented in 3.3).** Dialpad reports mute state for every tile reliably, so the Zoom rule ("exactly one other person unmuted → the other side's sound is theirs") is applied when nobody is marked: at least two others, every one saying muted or unmuted, exactly one unmuted. The majority rule in `attribute.ts` keeps a byMute reading out of a stage that showed fewer people, so this stays safe.
 - **Voice pass.** Hand `unmuted` to `voices/unmuted.ts` only if real calls show Dialpad misses marks for long stretches. The name-from-voice path is measured for Zoom only; treat it as unvalidated for Dialpad until a real call says otherwise.
 - **Strip a trailing org.** `Laercio (Blaccspot Media)` is the display name as Dialpad shows it; leave it (speakerName accepts it) rather than guessing at what is a company.
 
@@ -231,8 +238,9 @@ On each platform claimed (`macOS`, `Windows`, `Linux` — start with whichever m
 
 | Risk | Likelihood | Mitigation |
 | --- | --- | --- |
-| Chromium prunes the tiny speaker-icon div from the AX tree | medium | The tile-root `dynamic-layout-card--active-speaker` class is the primary mark; the prototype reads either. Milestone 0 confirms which survives before 3.3 is written. |
+| Chromium prunes the tiny speaker-icon div from the AX tree | medium | The reader takes either mark — the tile class `dynamic-layout-card--active-speaker` or the inner `card-controls__mic-activity-button`/`active-speaker-icon` — so a pruned icon div does not break it. Milestone 0 still confirms which one the live tree carries. |
 | Dialpad changes class names | low (BEM, and the repo already survives a hashed Meet class) | Failure mode is "Them", never a wrong name, by construction (`speakerName` + majority rule). `summarize`'s MARKS entry makes the next change diagnosable from a log. |
+| A screen share swaps the grid for the `bigscreen` layout and the sidebar tiles may be a different component | medium (unverified markup) | Degrades to zero tiles → Them for the length of the share, never a wrong name. One sidebar tile's `outerHTML` closes it; the controls-row fallback covers a renamed tile class. |
 | Page tree too large for the reader budget (`calls.rs:96`, `main.swift:571`) | medium (9 tiles + chat + toolbar) | Milestone 0 counts nodes; if needed, raise the browser budget once, with the measured number in the comment (the repo's style). |
 | Dialpad's lobby/join screen reads as a call | low | Browser detection needs the mic + a call-shaped title; optionally require a `Leave` control (`is_call_tree`) for Dialpad as Teams does. |
 | Names/verbatim strings in the log | none | Nothing new is logged: counts and `redact` already apply. |
