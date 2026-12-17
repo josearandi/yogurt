@@ -79,7 +79,7 @@ Do this first:
    # Linux
    ./app/native/yogurt-system/target/release/yogurt-system call-watch 400 chrome | head -3
    # macOS
-   ./app/native/yogurt-mac/build/yogurt-mac call-watch 400 com.google.Chrome | head -3
+   ./app/resources/bin/yogurt-mac call-watch 400 com.google.Chrome | head -3
    ```
 
 3. Capture one reading to a file and answer four questions:
