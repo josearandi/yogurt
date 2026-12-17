@@ -5,6 +5,8 @@ Scope: Dialpad Meetings (web app, `meetings.dialpad.com`) in a Chromium browser 
 
 Landed on `feat/dialpad-meetings`: `detect.ts` `WEB_CALL` + tests · `call.rs` / `main.swift` browser-title gates + tests · `parse.ts` `readDialpad` + `DIALPAD_*` marks · `callNames/index.ts` kind, window and tab wiring · `readCall` dispatch and `summarize` marks · docs. Still open: the live AX-tree check (milestone 0, below — the user's macOS reading) and the manual test on a real call. The screen-share layout was captured and verified against the reader (`--small` cards keep every mark).
 
+Verification (Linux VPS, 2026-12-18): `pnpm -C app typecheck` clean · full `vitest run` 5840 passed / 2 failed, both 5 s timeouts under parallel load (`echoDetect`, `i18n-tables`) that pass in isolation · `cargo test --locked` 26 passed · `cargo build --release` builds. The Swift helper is not compiled here (no Swift toolchain). The plan doc lives at `docs/dialpad-meetings-chrome.md`, not `docs/plans/`: the repo's `test/noPlanDocs.test.ts` rejects tracked plan paths.
+
 ---
 
 ## 1. What already works, and what blocks it
