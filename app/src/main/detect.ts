@@ -109,7 +109,8 @@ export const tabTitleApp = (bundleId: string): string | null => {
   return a?.browser ? a.id : null
 }
 
-const WEB_CALL = /\b(meet|teams|zoom)\b/i
+/** A browser tab that is a call: the tab's title names it (Dialpad's is "Dialpad Meetings - Meeting with ...") */
+const WEB_CALL = /\b(meet|teams|zoom|dialpad)\b/i
 
 /** the event this moment belongs to: starts within 10 minutes either way, not over; one with a call link first */
 export function matchEvent(events: CalEvent[], now: number): CalEvent | null {

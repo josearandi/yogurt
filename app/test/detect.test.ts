@@ -106,6 +106,15 @@ describe('browser tab titles', () => {
   it('chrome on the mic, YouTube tab: null', () => {
     expect(decide(sig({ micApps: [{ ...chrome, title: 'YouTube' }] }), NOW, none)).toBeNull()
   })
+  it('chrome on the mic, a Dialpad call tab, no event: a prompt (the title says Dialpad Meetings, not Meet)', () => {
+    expect(decide(sig({ micApps: [{ ...chrome, title: 'Dialpad Meetings - Meeting with Giorgi, Gabriel Gomes and 6 more - Google Chrome' }] }), NOW, none)).toMatchObject({ app: 'Chrome', event: null })
+  })
+  it('chrome on the mic, a tab that is not a call by title: null', () => {
+    expect(decide(sig({ micApps: [{ ...chrome, title: 'GitHub - josearandi/yogurt: AI meeting notes' }] }), NOW, none)).toBeNull()
+  })
+  it('chrome on the mic, a tab merely about a meeting: null', () => {
+    expect(decide(sig({ micApps: [{ ...chrome, title: 'Meeting notes - Google Chrome' }] }), NOW, none)).toBeNull()
+  })
 })
 
 it('requires eight seconds of continuous absence to count the call window as gone', () => {
