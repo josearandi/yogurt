@@ -40,11 +40,14 @@ export const watchIds = (app: string | null): string[] => (app ? APPS[app]?.ids 
 const kindOf = (bundleId: string): CallKind | null => Object.values(APPS).find((a) => a.ids.includes(bundleId))?.kind ?? null
 /**
  * The reader for a reading. The program's own kind; else the call's app (#83: the Teams desktop app's window can come
- * from its web view, a program not on the list, and was dropped). A browser showing Teams is read as Teams, not Meet.
+ * from its web view, a program not on the list, and was dropped). A browser showing Teams is read as Teams, not Meet;
+ * a browser showing a Dialpad room is read as Dialpad (its tab title says "Dialpad Meetings").
  */
 export function kindFor(appId: string, windows: Array<{ title?: string }>, callApp: string | null): CallKind | null {
   const kind = kindOf(appId) ?? (callApp ? APPS[callApp]?.kind ?? null : null)
-  if (kind === 'meet' && windows.some((w) => /\bMicrosoft Teams\b|\|\s*Teams\b/i.test(w.title ?? ''))) return 'teams'
+  if (kind !== 'meet') return kind
+  if (windows.some((w) => /\bMicrosoft Teams\b|\|\s*Teams\b/i.test(w.title ?? ''))) return 'teams'
+  if (windows.some((w) => /\bDialpad\b/i.test(w.title ?? ''))) return 'dialpad'
   return kind
 }
 
@@ -162,10 +165,11 @@ export function hookCallNames(p: {
     const most = Math.max(r.participants.length, ...s.samples.filter((x) => x.ok !== false && l.t - x.t <= RECENT_MS).map((x) => x.participants.length))
     if (byMute && most > r.participants.length) r.speaking = []
     s.samples.push({ t: l.t, ...r, most })
-    // Zoom's meeting window, Teams' Leave button and a Meet tab are there only during a call. Another tab in front hides
-    // a Meet tab too while its call goes on, so callWindow says it is a tab, and watch.ts counts it gone only while the
-    // browser is off the mic as well (12-09: with the browser's mic alone, an ended Meet call waited for a quiet minute).
-    if (kind === 'zoom' || kind === 'teams' || kind === 'meet') {
+    // Zoom's meeting window, Teams' Leave button, a Meet tab and a Dialpad tab are there only during a call. Another tab
+    // in front hides a Meet or Dialpad tab too while its call goes on, so callWindow says it is a tab, and watch.ts
+    // counts it gone only while the browser is off the mic as well (12-09: with the browser's mic alone, an ended Meet
+    // call waited for a quiet minute).
+    if (kind === 'zoom' || kind === 'teams' || kind === 'meet' || kind === 'dialpad') {
       if (r.participants.length) s.windowSeen ??= kind
       windowBack(s)
     }
@@ -302,14 +306,14 @@ export function hookCallNames(p: {
     },
     /**
      * The meeting's call window (watch.ts ends the call when it has been gone a while): null until one with people was
-     * read; goneMs 0 while it is there, hidden, or the reader has said nothing lately (no evidence is not gone). tab: a Meet
-     * tab, which another tab in front hides as well.
+     * read; goneMs 0 while it is there, hidden, or the reader has said nothing lately (no evidence is not gone). tab: a
+     * Meet or Dialpad tab, which another tab in front hides as well.
      */
     callWindow(meetingId: string): { goneMs: number; tab?: boolean } | null {
       const s = sessions.get(meetingId)
       if (!s?.windowSeen) return null
       const fresh = s.goneSince !== undefined && s.goneAt !== undefined && now() - s.goneAt <= s.quietMs
-      return { goneMs: fresh ? now() - s.goneSince! : 0, ...(s.windowSeen === 'meet' ? { tab: true } : {}) }
+      return { goneMs: fresh ? now() - s.goneSince! : 0, ...(s.windowSeen === 'meet' || s.windowSeen === 'dialpad' ? { tab: true } : {}) }
     },
     /**
      * After a recording stopped because its call window looked gone while the app still held the mic: the window read

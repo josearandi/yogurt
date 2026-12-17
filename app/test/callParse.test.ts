@@ -615,6 +615,86 @@ describe('Teams in any language: tiles read by their shape, not their words (#19
   })
 })
 
+describe('Dialpad Meetings (a tab, meetings.dialpad.com)', () => {
+  // Shaped like the captured 9-person call: a div.dynamic-layout-card per tile holding the name in a
+  // span.editable-card-display-name, button.mute-mic-btn (+ btn--muted) and, only while that person talks, the
+  // tile's dynamic-layout-card--active-speaker class and a card-controls__mic-activity-button.
+  const dialogTile = (name: string, o: { talking?: boolean; muted?: boolean; innerMark?: boolean; tileClass?: boolean } = {}): AxNode => {
+    const { talking = false, muted = true, innerMark = true, tileClass = true } = o
+    return node('generic', { c: ['dynamic-layout-card', ...(talking && tileClass ? ['dynamic-layout-card--active-speaker'] : [])] },
+      node('generic', { c: ['bigcard-avatar'] }, node('static', { c: ['d-avatar__initials'], t: name.slice(0, 2) })),
+      node('generic', { c: ['card-controls'] },
+        ...(talking && innerMark ? [node('generic', { c: ['card-controls__mic-activity-button'] }, node('generic', { c: ['active-speaker-icon'] }))] : []),
+        node('push button', { c: ['mute-mic-btn', ...(muted ? ['btn--muted'] : [])] }, node('image', { c: [muted ? 'd-icon--mic-off' : 'd-icon--mic'] }))),
+      node('generic', { c: ['dynamic-layout-card-info'] },
+        node('static', { c: ['d-badge'], t: 'Host' }),
+        node('static', { c: ['editable-card-display-name', 'editable-card-display-name--readonly'], t: name }),
+        node('static', { c: ['dynamic-layout-card-info__secondary-title'], t: 'Blacc Spot Media, Inc.' })),
+    )
+  }
+  const dialogWindow = (tiles: AxNode[], title = 'Dialpad Meetings - Meeting with Giorgi, Gabriel Gomes and 6 more'): AxWindow =>
+    win(node('frame', { c: ['app', 'conference-room'] }, node('document web', { c: ['app'] }, ...tiles)), title)
+  const people = ['Jose Arandi', 'Gabriel Gomes', 'Giorgi', 'Dmitriy Kudelko', 'Diego Lopez', 'israel Bonetti', 'Tahira Brown', 'Lantre Barr', 'Laercio (Blaccspot Media)']
+
+  it('reads the captured 9-person call: every tile is a person, only the marked tile talks, mute state and me known', () => {
+    const r = readCall('dialpad', [dialogWindow(people.map((p) => dialogTile(p, {
+      talking: p === 'Tahira Brown', muted: !['Dmitriy Kudelko', 'israel Bonetti', 'Tahira Brown', 'Lantre Barr'].includes(p),
+    })))], { myNames: ['Jose Arandi'] })
+    expect(r.participants).toEqual(people)
+    expect(r.speaking).toEqual(['Tahira Brown'])
+    expect(r.me).toBe('Jose Arandi')
+    expect(r.unmuted).toEqual(['Dmitriy Kudelko', 'israel Bonetti', 'Tahira Brown', 'Lantre Barr'])
+  })
+
+  it('either speaking mark works alone: the tile class, or the activity button inside it', () => {
+    const byTile = readCall('dialpad', [dialogWindow([dialogTile('Ann Lee', { talking: true, tileClass: true, innerMark: false }), dialogTile('Bo Park')])])
+    expect(byTile.speaking).toEqual(['Ann Lee'])
+    const byInner = readCall('dialpad', [dialogWindow([dialogTile('Ann Lee', { talking: true, tileClass: false, innerMark: true }), dialogTile('Bo Park')])])
+    expect(byInner.speaking).toEqual(['Ann Lee'])
+  })
+
+  it('reads a tile by its controls row when the tile class is renamed (a layout change), and skips a tile holding two names', () => {
+    const renamed: AxNode = node('generic', {}, node('generic', { c: ['card-controls'] }, node('push button', { c: ['mute-mic-btn', 'btn--muted'] })),
+      node('static', { c: ['editable-card-display-name'], t: 'Ann Lee' }))
+    const two: AxNode = node('generic', { c: ['dynamic-layout-card'] },
+      node('static', { c: ['editable-card-display-name'], t: 'Bo Park' }), node('static', { c: ['editable-card-display-name'], t: 'Cy Dao' }))
+    const r = readCall('dialpad', [dialogWindow([renamed, two])])
+    expect(r.participants).toEqual(['Ann Lee'])
+  })
+
+  it('never reads Dialpad\'s own words as people: the Host badge, the organisation line, a presenter name', () => {
+    const shared = node('main', { c: ['bigscreen'], i: 'bigscreen' }, node('static', { c: ['bigscreen__presenter-name'], t: "israel Bonetti's presentation" }))
+    const r = readCall('dialpad', [dialogWindow([dialogTile('Ann Lee'), shared])])
+    expect(r.participants).toEqual(['Ann Lee'])
+  })
+
+  it('a join screen (no tiles) reads nobody, and another tab in front is skipped', () => {
+    const join = win(node('frame', { c: ['join-conference'] }, node('static', { t: 'Join Tahira’s meeting room' })), 'Join Tahira’s meeting room | Dialpad')
+    expect(readCall('dialpad', [join]).participants).toEqual([])
+    expect(readCall('dialpad', [dialogWindow([dialogTile('Ann Lee')], 'Inbox - Google Chrome')]).participants).toEqual([])
+  })
+
+  it('with nobody marked, exactly one other unmuted names the other side (byMute); two unmuted names nobody', () => {
+    const one = readCall('dialpad', [dialogWindow([dialogTile('Alex Morgan', { muted: true }), dialogTile('Dana Smith', { muted: false }), dialogTile('Ann Lee', { muted: true })])], { myNames: ['Alex Morgan'] })
+    expect(one.speaking).toEqual(['Dana Smith'])
+    expect(one.byMute).toBe(true)
+    const two = readCall('dialpad', [dialogWindow([dialogTile('Alex Morgan', { muted: true }), dialogTile('Dana Smith', { muted: false }), dialogTile('Ann Lee', { muted: false })])], { myNames: ['Alex Morgan'] })
+    expect(two.speaking).toEqual([])
+  })
+
+  it('a line of the other side spoken inside one marked tile gets that name', () => {
+    const r = readCall('dialpad', [dialogWindow([dialogTile('Tahira Brown', { talking: true, muted: false }), dialogTile('Diego Lopez')])])
+    expect(nameFor({ startMs: 0, endMs: 2400 }, [{ ms: 0, ...r }])).toBe('Tahira Brown')
+    expect(nameFor({ startMs: 0, endMs: 2400 }, [{ ms: 0, speaking: [], participants: r.participants, me: null }])).toBeNull()
+  })
+
+  it('summarize shows the tile mark, and never a name', () => {
+    const s = summarize([dialogWindow([dialogTile('Tahira Brown', { talking: true })])], 80)
+    expect(s).toContain('.dynamic-layout-card--active-speaker')
+    for (const secret of ['Tahira', 'Brown']) expect(s).not.toContain(secret)
+  })
+})
+
 describe('summarize: a short picture of the tree for the log', () => {
   it("counts roles and shows ids, classes and the app's own words, never a name or anything said", () => {
     const captions = node('AXGroup', { i: 'captions' }, node('AXStaticText', { v: 'we can sign the renewal with Acme on Friday' }))

@@ -855,3 +855,54 @@ describe('callWindow: the call window seen, then gone', () => {
     expect(s.hook.callWindow(s.m.id)).toBeNull()
   })
 })
+
+describe('Dialpad Meetings in Chrome: a tab like Meet', () => {
+  const dialTile = (name: string, o: { muted?: boolean; talking?: boolean } = {}): AxNode => ({
+    r: 'generic',
+    c: ['dynamic-layout-card', ...(o.talking ? ['dynamic-layout-card--active-speaker'] : [])],
+    k: [
+      { r: 'generic', c: ['card-controls'], k: [
+        { r: 'push button', c: ['mute-mic-btn', ...(o.muted ? ['btn--muted'] : [])], k: [{ r: 'image', c: [o.muted ? 'd-icon--mic-off' : 'd-icon--mic'] }] },
+      ] },
+      { r: 'generic', c: ['dynamic-layout-card-info'], k: [{ r: 'static', c: ['editable-card-display-name'], t: name }] },
+    ],
+  })
+  const dialCall = (t: number, tiles: AxNode[]): WatchLine => ({
+    t, app: 'com.google.Chrome',
+    windows: [{ title: 'Dialpad Meetings - Meeting with Dana Smith and 2 more', tree: { r: 'AXWindow', k: tiles } }],
+  })
+  const people = (talking?: string) => ['Alex Morgan', 'Dana Smith', 'Ann Lee'].map((p) => dialTile(p, { muted: p === 'Alex Morgan' || p !== talking, talking: p === talking }))
+
+  it('names lines of the other side from the marked tile, and says the window is a tab', async () => {
+    const s = setup({ app: 'Chrome' })
+    s.start()
+    s.audio(0, 1_000_100)
+    s.store.addSegments([{ meetingId: s.m.id, track: 'them', startMs: 1000, endMs: 3000, text: 'hello', speaker: null }])
+    for (let t = 1_000_000; t <= 1_010_000; t += 500) { s.at(t); s.emit(dialCall(t, people('Dana Smith'))) }
+    expect(s.hook.callWindow(s.m.id)).toEqual({ goneMs: 0, tab: true })
+    expect(s.logs.some((l) => l.startsWith('call names: reading com.google.Chrome (dialpad)'))).toBe(true)
+    s.stop(); s.transcribed()
+    await s.hook.finished(s.m.id)
+    expect(s.store.segments(s.m.id)[0].speaker).toBe('Dana Smith')
+  })
+
+  it('a Dialpad tab with people that goes away is followed like a Meet tab', () => {
+    const s = setup({ app: 'Chrome' })
+    s.start()
+    for (let t = 1_000_000; t <= 1_005_000; t += 500) { s.at(t); s.emit(dialCall(t, people())) }
+    expect(s.hook.callWindow(s.m.id)).toEqual({ goneMs: 0, tab: true })
+    s.at(1_005_500); s.emit(dialCall(1_005_500, []))
+    for (let t = 1_006_000; t <= 1_016_000; t += 500) { s.at(t); s.emit({ t, app: 'com.google.Chrome', error: 'no-call-window' }) }
+    expect(s.hook.callWindow(s.m.id)).toEqual({ goneMs: 10_000, tab: true })
+    expect(s.logs).toContain('call names: the dialpad call window went away')
+  })
+
+  it('a Dialpad join screen (no tiles) is no evidence either way', () => {
+    const s = setup({ app: 'Chrome' })
+    s.start()
+    s.at(1_000_000)
+    s.emit({ t: 1_000_000, app: 'com.google.Chrome', windows: [{ title: 'Join Tahira’s meeting room | Dialpad', tree: { r: 'AXWindow', k: [{ r: 'static', t: 'Join Tahira’s meeting room' }] } }] })
+    for (let t = 1_000_500; t <= 1_060_000; t += 500) { s.at(t); s.emit({ t, app: 'com.google.Chrome', error: 'no-call-window' }) }
+    expect(s.hook.callWindow(s.m.id)).toBeNull()
+  })
+})

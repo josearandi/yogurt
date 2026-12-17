@@ -10,7 +10,7 @@ import { speakerName } from '../speakerName'
 /** one element of the tree as the helper copies it: role, subrole, description, title, value, identifier, DOM classes, size */
 export type AxNode = { r: string; s?: string; d?: string; t?: string; v?: string; i?: string; c?: string[]; w?: number; h?: number; k?: AxNode[] }
 export type AxWindow = { title?: string; id?: string; tree: AxNode; minimized?: boolean }
-export type CallKind = 'zoom' | 'teams' | 'meet' | 'webex'
+export type CallKind = 'zoom' | 'teams' | 'meet' | 'dialpad' | 'webex'
 /** byMute: `speaking` is only the one other person not muted (Teams meetings mark nobody), not a mark of the app */
 export type CallReading = { speaking: string[]; participants: string[]; me: string | null; byMute?: boolean
   /** Zoom's tiles that say unmuted: who might be talking, matched to voices after the meeting (voices/unmuted.ts) */
@@ -266,6 +266,78 @@ function readMeet(windows: AxWindow[], o: { talkingClasses?: string[] }): CallRe
     if (talking) speaking.push(one[0])
   }
   return { speaking: uniq(speaking), participants: uniq(participants), me }
+}
+
+// ---- Dialpad Meetings (web app, meetings.dialpad.com, in Chrome, Edge, Brave or Arc: a tab) ----
+// Measured on a captured 9-person call: each video tile is a div carrying the class "dynamic-layout-card", with the
+// person's name in a span.editable-card-display-name and their microphone on button.mute-mic-btn (class "btn--muted"
+// while muted, or the .d-icon--mic-off icon inside it). Only while that person talks does the tile carry the class
+// "dynamic-layout-card--active-speaker" and a card-controls__mic-activity-button holding an .active-speaker-icon.
+// Classes, not words, so the language the page is in doesn't matter. Dialpad writes no "(me)" tag: the person using
+// Yogurt is known by their own names (Settings and the computer's), as on Teams. A shared screen names its presenter
+// in a "bigscreen__presenter-name" ("Dana Smith's presentation"), which is not a tile, and Dialpad's join screen has
+// no tiles at all, so neither is ever read as a person. A muted person can't be heard: with nobody marked talking
+// and exactly one other person unmuted (at least two others, every one saying muted or unmuted), the other side's
+// sound is theirs, the same rule Zoom and Teams use.
+
+export const DIALPAD_TILE = 'dynamic-layout-card'
+const DIALPAD_NAME = 'editable-card-display-name'
+const DIALPAD_TALKING = ['card-controls__mic-activity-button', 'card-controls__active-speaker-icon']
+export const DIALPAD_TILE_TALKING = 'dynamic-layout-card--active-speaker'
+const DIALPAD_MUTE_BTN = 'mute-mic-btn'
+const DIALPAD_MUTED = 'btn--muted'
+const DIALPAD_MIC_OFF = 'd-icon--mic-off'
+/** the controls row of a tile: tells a tile from the page if the tile's own class ever changes */
+const DIALPAD_CONTROLS = 'card-controls'
+
+const hasClass = (n: AxNode, c: string) => !!n.c?.includes(c)
+const anyIn = (n: AxNode, pred: (x: AxNode) => boolean) => {
+  let hit = false
+  walk(n, (x) => { if (pred(x)) hit = true })
+  return hit
+}
+
+function readDialpad(windows: AxWindow[], myNames: string[] = []): CallReading {
+  type Tile = { name: string; muted: boolean | null; talking: boolean }
+  const tiles: Tile[] = []
+  for (const w of windows) {
+    // another tab in front hides the call, as it does on Meet
+    if (w.title && !/\bDialpad\b/.test(w.title)) continue
+    const roots = new Map<AxNode, { names: string[] }>()
+    walk(w.tree, (n, up) => {
+      if (!hasClass(n, DIALPAD_NAME)) return
+      const name = speakerName((n.v ?? n.t ?? '').trim())
+      if (!name) return
+      // the tile is the nearest ancestor that is a card; a renamed card class still has its controls row
+      const root = [...up].reverse().find((a) => hasClass(a, DIALPAD_TILE))
+        ?? [...up].reverse().find((a) => anyIn(a, (x) => hasClass(x, DIALPAD_CONTROLS)))
+      if (!root) return
+      const group = roots.get(root) ?? { names: [] }
+      group.names.push(name)
+      roots.set(root, group)
+    })
+    for (const [root, group] of roots) {
+      // a tile holding two names (a page wrapper, a popover) is not one person
+      const one = uniq(group.names)
+      if (one.length !== 1) continue
+      const talking = hasClass(root, DIALPAD_TILE_TALKING) || anyIn(root, (x) => DIALPAD_TALKING.some((c) => hasClass(x, c)))
+      const button = anyIn(root, (x) => hasClass(x, DIALPAD_MUTE_BTN))
+      const muted = anyIn(root, (x) => hasClass(x, DIALPAD_MUTE_BTN) && hasClass(x, DIALPAD_MUTED)) || anyIn(root, (x) => hasClass(x, DIALPAD_MIC_OFF))
+      tiles.push({ name: one[0], talking, muted: muted ? true : button ? false : null })
+    }
+  }
+  const mine = (name: string) => myNames.some((m) => m && low(m) === low(name))
+  const participants = uniq(tiles.map((t) => t.name))
+  const me = participants.find(mine) ?? null
+  const speaking = tiles.filter((t) => t.talking).map((t) => t.name)
+  let byMute = false
+  if (!speaking.length && tiles.some((t) => mine(t.name))) {
+    const others = tiles.filter((t) => !mine(t.name))
+    const open = others.filter((t) => t.muted === false)
+    if (others.length >= 2 && others.every((t) => t.muted !== null) && open.length === 1) { speaking.push(open[0].name); byMute = true }
+  }
+  const unmuted = uniq(tiles.filter((t) => t.muted === false).map((t) => t.name))
+  return { speaking: uniq(speaking), participants, me, ...(byMute ? { byMute } : {}), ...(tiles.length ? { unmuted } : {}) }
 }
 
 // ---- Microsoft Teams (new Teams, com.microsoft.teams2, and classic) ----
@@ -556,7 +628,7 @@ function readWebex(windows: AxWindow[]): CallReading {
 
 /** What the call app shows right now */
 export function readCall(kind: CallKind, windows: AxWindow[], o: { talkingClasses?: string[]; /** the person's own names (Settings, the computer's): they tell my own Teams tile in any language */ myNames?: string[] } = {}): CallReading {
-  return kind === 'zoom' ? readZoom(windows, o.myNames) : kind === 'meet' ? readMeet(windows, o) : kind === 'webex' ? readWebex(windows) : readTeams(windows, o.myNames)
+  return kind === 'zoom' ? readZoom(windows, o.myNames) : kind === 'meet' ? readMeet(windows, o) : kind === 'dialpad' ? readDialpad(windows, o.myNames) : kind === 'webex' ? readWebex(windows) : readTeams(windows, o.myNames)
 }
 
 /**
@@ -578,7 +650,7 @@ export function redact(text: string): string {
  * A short picture of the call window for main.log: role counts, then each element's role, id, classes and words.
  * main.log is pasted into public issues, so names, captions and titles never go in: only the app's own words do.
  */
-const MARKS = new Set([...MEET_TALKING_CLASSES, TEAMS_TALKING_CLASS])
+const MARKS = new Set([...MEET_TALKING_CLASSES, TEAMS_TALKING_CLASS, DIALPAD_TILE_TALKING, ...DIALPAD_TALKING])
 export function summarize(windows: AxWindow[], max = 60): string {
   const roles = new Map<string, number>()
   const lines: string[] = []
